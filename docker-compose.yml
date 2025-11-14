@@ -1,0 +1,94 @@
+version: "3.9"
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./html:/usr/share/nginx/html:ro
+    depends_on:
+      - micro-core
+      - micro-middleware
+      - micro-filegen
+    networks:
+      - msnet
+  postgres:
+    image: postgres:16
+    container_name: postgres-core
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=pass
+      - POSTGRES_DB=appdb
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    ports:
+      - "53432:5432"
+    volumes:
+      - ./cache/db/data:/var/lib/postgresql/data
+      - ./cache/db/init/postgres-init:/docker-entrypoint-initdb.d
+    networks:
+      - msnet
+
+  micro-core:
+    image: golang:1.22-alpine
+    # build: ./micro-core
+    container_name: micro-core
+    environment:
+      DB_URL: postgres://user:pass@postgres:5432/appdb?sslmode=disable
+    depends_on:
+      - postgres
+    ports:
+      - "4001:4001"
+    volumes:
+      - ./micro-core:/project
+    working_dir: /project
+    command:
+      - tail
+      - -f
+      - /etc/hosts
+    networks:
+      - msnet
+
+  micro-middleware:
+    image: golang:1.22-alpine
+    # build: ./micro-middleware
+    container_name: micro-middleware
+    depends_on:
+      - micro-core
+      - micro-filegen
+    ports:
+      - "4002:4002"
+    volumes:
+      - ./micro-middleware:/project
+    working_dir: /project
+    command:
+      - tail
+      - -f
+      - /etc/hosts
+    networks:
+      - msnet
+
+  micro-filegen:
+    image: golang:1.22-alpine
+    # build: ./micro-filegen
+    container_name: micro-filegen
+    ports:
+      - "4003:4003"
+    volumes:
+      - ./storage:/project/storage
+      - ./micro-filegen:/project
+    working_dir: /project
+    command:
+      - tail
+      - -f
+      - /etc/hosts
+    networks:
+      - msnet
+
+volumes:
+  pgdata:
+
+networks:
+  msnet:

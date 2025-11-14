@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="id">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Download CSV</title>
+    <style>
+        body {
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+            padding: 2rem;
+            background: #f7f8fa;
+            color: #111;
+        }
+        
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 6px 18px rgba(16, 24, 40, 0.06);
+            max-width: 720px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            margin: 0 0 1rem 0;
+            font-size: 1.25rem;
+        }
+        
+        .controls {
+            display: flex;
+            gap: .75rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+        
+        button,
+        a.button {
+            background: #0b5fff;
+            color: #fff;
+            border: none;
+            padding: .6rem .9rem;
+            border-radius: 8px;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: .5rem;
+            cursor: pointer;
+        }
+        
+        button[disabled] {
+            opacity: .6;
+            cursor: not-allowed;
+        }
+        
+        .muted {
+            color: #666;
+            font-size: .9rem;
+            margin-top: .5rem;
+        }
+        
+        .status {
+            margin-top: 1rem;
+            font-size: .95rem;
+        }
+        
+        pre {
+            background: #f3f4f6;
+            padding: .75rem;
+            border-radius: 8px;
+            overflow: auto;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h1>Download CSV</h1>
+        <div>File CSV: <code id="file-url">http://localhost:8080/api/export/users?save_to_file=false</code></div>
+
+        <div class="controls">
+            <!-- Method 1: Direct link (browser may respect `download` if same-origin) -->
+            <a id="direct-link" class="button" href="http://localhost:8080/api/export/users?save_to_file=false" download>
+        ⤓ Download langsung (link)
+      </a>
+
+            <!-- Method 2: Fetch + save -->
+            <button id="fetch-btn">⤓ Download via fetch</button>
+
+            <!-- Method 3: Open in new tab (fallback) -->
+            <a id="open-link" href="http://localhost:8080/api/export/users?save_to_file=false" target="_blank" class="button" style="background:#10b981;">
+        ↗ Buka di tab baru
+      </a>
+        </div>
+
+        <div class="muted">
+            Catatan: jika server (http://localhost:8062) tidak mengizinkan cross-origin requests or tidak satu origin dengan halaman ini, metode fetch mungkin gagal kecuali server mengaktifkan CORS. Link langsung bekerja bila browser mengizinkan atribut download
+            (biasanya saat host sama).
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <h3 style="margin-top:1.25rem">Preview URL</h3>
+        <pre id="url-preview"></pre>
+    </div>
+
+    <script>
+        // URL yang diberikan
+        const fileUrl = 'http://localhost:8080/api/export/users?save_to_file=false';
+
+        // DOM
+        const statusEl = document.getElementById('status');
+        const fetchBtn = document.getElementById('fetch-btn');
+        const urlPreview = document.getElementById('url-preview');
+        const directLink = document.getElementById('direct-link');
+        const openLink = document.getElementById('open-link');
+
+        // Set href & preview
+        directLink.href = fileUrl;
+        openLink.href = fileUrl;
+        urlPreview.textContent = fileUrl;
+
+        // Utility: derive filename from URL or fallback
+        function filenameFromUrl(url) {
+            try {
+                const u = new URL(url);
+                const path = u.pathname;
+                const name = path.substring(path.lastIndexOf('/') + 1) || 'download.csv';
+                return decodeURIComponent(name);
+            } catch (e) {
+                // fallback
+                return 'download.csv';
+            }
+        }
+
+        async function downloadViaFetch(url) {
+            const filename = filenameFromUrl(url);
+            statusEl.textContent = 'Memulai download...';
+            fetchBtn.disabled = true;
+
+            try {
+                const resp = await fetch(url, {
+                    method: 'GET'
+                });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+
+                // prefer filename from Content-Disposition header if tersedia
+                const cd = resp.headers.get('content-disposition');
+                if (cd) {
+                    const m = cd.match(/filename\*?=(?:UTF-8'')?["']?([^;"']+)/i);
+                    if (m && m[1]) {
+                        try { // decode percent-encoding if present
+                            const decoded = decodeURIComponent(m[1].replace(/['"]/g, ''));
+                            if (decoded) filename = decoded;
+                        } catch (_) {}
+                    }
+                }
+
+                const blob = await resp.blob();
+
+                // create temporary anchor to save file
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(blobUrl);
+
+                statusEl.textContent = `Sukses: file "${filename}" diproses untuk download.`;
+            } catch (err) {
+                console.error(err);
+                statusEl.innerHTML = `Gagal download: ${err.message}. <br/>Coba gunakan "Download langsung" atau buka di tab baru.`;
+            } finally {
+                fetchBtn.disabled = false;
+            }
+        }
+
+        fetchBtn.addEventListener('click', () => downloadViaFetch(fileUrl));
+    </script>
+</body>
+
+</html>
